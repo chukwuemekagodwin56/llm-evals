@@ -1,0 +1,18 @@
+name: llm-evals
+on:
+  pull_request:
+    paths: ['prompts/**', 'tests/**', 'assertions/**', 'promptfooconfig*.yaml']
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Run evals (fails the job if any case fails)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: npx --yes promptfoo@latest eval -c promptfooconfig.live.yaml --no-progress-bar -o results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: eval-results, path: results.json}

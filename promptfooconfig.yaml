@@ -1,0 +1,15 @@
+# Run: npx promptfoo@latest eval -c promptfooconfig.yaml   (offline, mock provider)
+description: Support-ticket triage eval
+prompts:
+  - file://prompts/triage.txt
+providers:
+  - file://providers/mock_provider.js
+defaultTest:
+  assert:
+    - type: is-json                      # deterministic: valid JSON
+      value:
+        type: object
+        required: [category, priority, summary]
+    - type: javascript                   # deterministic: labels, enums, length
+      value: file://assertions/check_triage.js
+tests: file://tests/cases.yaml
