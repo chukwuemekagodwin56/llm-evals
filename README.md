@@ -48,8 +48,9 @@ The live job is skipped for fork PRs so secrets are never exposed to untrusted c
 | Check | Status |
 |---|---|
 | Regressed config on a real Promptfoo install (Windows, 1 Dec 2026): 0 passed, 6 failed, 0 errors | Confirmed by user; Promptfoo version was `@latest` at the time, not recorded |
-| Good config: 6/6 pass on `promptfoo@0.125.1` | Confirmed by user (Windows, Node 26, 1 Dec 2026) |
-| Regressed config on `promptfoo@0.125.1`: 0 passed, 6 failed | Confirmed by user (same run) |
+| Good config: 6/6 pass on `promptfoo@0.125.1` | Confirmed by user (Windows, Node 26, Dec 2026) |
+| Regressed config via `promptfooconfig.regressed.yaml` on `promptfoo@0.125.1`: 0 passed, 6 failed | Confirmed by user (same run) |
+| CI workflow on a pull request: offline gate passes, canary fails as expected, live job skipped | Confirmed by user (GitHub Actions check green, Dec 2026) |
 | Live config with a real model | **Pending: the first attempt stopped at an account-credit error; model ID untested** |
 | Grader logic (Node + Python) and workflow YAML | Verified offline in the authoring sandbox |
 
