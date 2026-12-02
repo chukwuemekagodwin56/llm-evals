@@ -1,0 +1,18 @@
+# CANARY: this config is EXPECTED TO FAIL. It runs the same prompt, tests and graders against a mock
+# that simulates a bad prompt change. CI runs it to prove the gate can actually catch regressions.
+# Run: npx promptfoo@0.125.1 eval -c promptfooconfig.regressed.yaml   (no env var needed; works in PowerShell)
+description: Regression canary (must fail)
+prompts:
+  - file://prompts/triage.txt
+providers:
+  - id: file://providers/mock_provider.js
+    config: {mode: regressed}
+defaultTest:
+  assert:
+    - type: is-json
+      value:
+        type: object
+        required: [category, priority, summary]
+    - type: javascript
+      value: file://assertions/check_triage.js
+tests: file://tests/cases.yaml

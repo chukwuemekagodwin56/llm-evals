@@ -1,4 +1,4 @@
-# Run: npx promptfoo@latest eval -c promptfooconfig.yaml   (offline, mock provider)
+# Run: npx promptfoo@0.125.1 eval -c promptfooconfig.yaml   (offline, mock provider)
 description: Support-ticket triage eval
 prompts:
   - file://prompts/triage.txt

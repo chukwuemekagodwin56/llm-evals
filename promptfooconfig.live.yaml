@@ -1,4 +1,4 @@
-# Run: ANTHROPIC_API_KEY=... npx promptfoo@latest eval -c promptfooconfig.live.yaml
+# Run: ANTHROPIC_API_KEY=... npx promptfoo@0.125.1 eval -c promptfooconfig.live.yaml
 # Model IDs change often: confirm against your provider's current model list before use.
 description: Support-ticket triage eval (live model + LLM judge)
 prompts:

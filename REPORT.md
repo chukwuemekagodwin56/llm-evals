@@ -1,11 +1,11 @@
 # LLM Eval Infrastructure: Promptfoo, DeepEval, Braintrust, OpenAI Evals
 
-*Prepared 1 December 2026. Tool facts come from vendor docs and news retrieved today; items I could not verify are marked.*
+*Prepared 1 December 2026; revised after review. Tool facts come from vendor docs and news retrieved that day; items I could not verify are marked. Start with [README.md](README.md) to run the suite.*
 
 ## 1. Executive summary
 
 - **OpenAI's hosted Evals platform is effectively gone.** OpenAI's deprecation page lists existing evals as read-only from 31 Oct 2026 and the dashboard/API shutdown on **30 Nov 2026 (yesterday)**. It names Promptfoo as the replacement. Don't start anything new on it. The separate open-source `openai/evals` repo is a different, older project that this shutdown does not affect.
-- **Promptfoo:** best default for a prompt-level suite you want in CI quickly. OpenAI announced on 9 Mar 2026 that it will acquire Promptfoo, saying it expects to keep building the open-source offering. I did not confirm that the deal has closed.
+- **Promptfoo:** best default for a prompt-level suite you want in CI quickly. OpenAI announced the acquisition on 9 Mar 2026, and the project's npm page now says Promptfoo is part of OpenAI and remains open source under the MIT license. Treat roadmap independence as a risk worth watching.
 - **DeepEval:** best fit if your team lives in Python and pytest, or you need RAG and agent metrics out of the box.
 - **Braintrust:** best fit for a production regression loop, where traces become datasets, experiments are compared, and a PR check gates merges. It is a hosted platform.
 
@@ -16,7 +16,7 @@
 | Dimension | Promptfoo | DeepEval | Braintrust | OpenAI Evals |
 |---|---|---|---|---|
 | **Form** | CLI and library, declarative YAML | Python library, pytest-style | Hosted platform plus SDKs (TS, Python, others) and `bt` CLI | Hosted dashboard/API (shut down 30 Nov 2026); legacy OSS repo |
-| **License / hosting** | Open source (MIT per repo README); local-first; acquisition by OpenAI announced | Apache 2.0; optional Confident AI cloud | Commercial SaaS; SDK and `autoevals` library are open | OSS repo MIT; hosted platform retired |
+| **License / hosting** | Open source (MIT); local-first; now part of OpenAI | Apache 2.0; optional Confident AI cloud | Commercial SaaS; SDK and `autoevals` library are open | OSS repo MIT; hosted platform retired |
 | **Test-case format** | YAML, JSON/JSONL, CSV, JS/TS; Google Sheets and Azure Blob sources | `LLMTestCase` (input, actual_output, expected_output, retrieval_context); `Golden` and `EvaluationDataset` | `Eval(name, data, task, scores)`; rows of `input` / `expected` / `metadata` | Data source config plus `testing_criteria` graders; OSS repo uses JSONL plus YAML registry |
 | **Exact / deterministic graders** | `equals`, `contains`, `regex`, `is-json` (with schema), `javascript`, `python`, `cost`, `latency`, `not-*` variants | Custom metric classes; mostly LLM- or NLP-based | `autoevals` includes Levenshtein, NumericDiff, JSON-style scorers; any function can be a scorer | String-check graders (hosted); basic match templates (OSS) |
 | **LLM-as-judge** | `llm-rubric`, `similar`, `answer-relevance`, `context-faithfulness`, model-graded variants | G-Eval, DAG metric, Answer Relevancy, Faithfulness, Hallucination, Contextual Precision/Recall, agent metrics | `autoevals` LLM scorers (e.g. Factuality); 25+ built-in scorers; custom judge scorers | Score-model and label-model graders (hosted); model-graded templates (OSS) |
@@ -25,7 +25,7 @@
 | **Dataset management** | Files in git (best for review); external sheets/blobs | `EvaluationDataset`, synthetic generation, cloud datasets via Confident AI | Versioned datasets in the project; CSV/JSON upload; SDK `init_dataset`/`insert`; experiments pinned to dataset version | Dashboard datasets and logs/stored-completions sources (gone) |
 | **Production feedback loop** | Limited (offline focus; red-teaming strength) | Via Confident AI: monitor, add production events to datasets | Strongest: traces, turn low-scoring traces into dataset rows, compare experiments | Logs data source (gone) |
 | **Extras** | Red-teaming, security scanning, side-by-side matrix view | Red-teaming (40+ vulnerabilities), benchmarks (MMLU, GSM8K etc.), synthetic data | Playground for non-engineers, tracing, OTel ingestion, Loop assistant | n/a |
-| **Main risk** | Ownership change (OpenAI) could shift priorities | LLM-judge cost and variance; best features pull toward Confident AI cloud | Vendor lock-in and cost at scale; node/runtime requirements for the Action | Platform shut down |
+| **Main risk** | Now owned by OpenAI; priorities may shift toward OpenAI's platform | LLM-judge cost and variance; best features pull toward Confident AI cloud | Vendor lock-in and cost at scale; node/runtime requirements for the Action | Platform shut down |
 
 ## 3. How each tool handles the four things you asked about
 
@@ -42,7 +42,7 @@
 
 ## 4. Working eval suite (Promptfoo)
 
-Files are in `llm-evals/` (zip attached).
+Files are in `llm-evals/` (zip attached). **Scope: this is a demo suite of 6 cases.** It shows the pattern (graders, gate, canary, CI). Production suites need roughly 50+ cases, including a growing set of real failures.
 
 **Target prompt:** a support-ticket triage prompt that must return JSON with `category`, `priority`, `summary`, and must not repeat personal data.
 
@@ -52,22 +52,27 @@ Files are in `llm-evals/` (zip attached).
 | `tests/cases.yaml` | 6 cases (labels, outage priority, PII leak, fallback) |
 | `assertions/check_triage.js` | Deterministic grader: enums, summary length, label match |
 | `providers/mock_provider.js` | Offline stand-in model; `MOCK_MODE=regressed` simulates a bad change |
-| `promptfooconfig.yaml` | Offline config (deterministic graders only; no API key) |
+| `README.md` | Landing page with quick-start commands and verification status |
+| `promptfooconfig.yaml` | Offline gate config (deterministic graders only; no API key); must pass |
+| `promptfooconfig.regressed.yaml` | Canary: same tests against a regressed mock; **must fail** |
 | `promptfooconfig.live.yaml` | Real model plus `llm-rubric` judge on the summary |
-| `.github/workflows/evals.yml` | PR gate; fails the job on any failing case |
+| `.github/workflows/evals.yml` | CI: offline gate + canary on every PR; live job opt-in; Promptfoo pinned to 0.125.1 |
 | `offline_runner.py` | Stdlib+PyYAML mirror of the graders, used for verification here |
 
-**Run it:**
+**Run it** (Promptfoo is pinned to `0.125.1`):
 ```bash
-npx promptfoo@latest eval -c promptfooconfig.yaml          # offline, no key
-ANTHROPIC_API_KEY=... npx promptfoo@latest eval -c promptfooconfig.live.yaml
-python3 offline_runner.py good && python3 offline_runner.py regressed   # gate demo
+npx promptfoo@0.125.1 eval -c promptfooconfig.yaml            # offline gate: expect 6 passed
+npx promptfoo@0.125.1 eval -c promptfooconfig.regressed.yaml  # canary: expect 6 failed
+ANTHROPIC_API_KEY=... npx promptfoo@0.125.1 eval -c promptfooconfig.live.yaml
 ```
 
-**What I verified, and what I did not.** The sandbox has no network, so I could not install or execute Promptfoo itself.
-- Verified: all YAML files parse; both JS files pass a syntax check; the JS grader scores 6/6 on the good mock; it correctly fails a valid-JSON outage downgrade (`priority medium != high`, score 0.8) and a prose-wrapped response (`not valid JSON`); the Python mirror passes 6/6 on the good variant (exit 0) and fails 0/6 on the regressed variant (exit 1), demonstrating the CI gate.
-- **Not verified:** that Promptfoo itself accepts these configs end to end, and the live config with a real model and judge. The config follows Promptfoo's documented format (`file://` tests, `is-json` with schema, `javascript` and `llm-rubric` assertions), but run the offline config once before relying on it. Model IDs in the live config go stale quickly, so confirm them against your provider's current list.
-- The mock regression is deliberately blunt (every response fails JSON parsing), so the "regressed" run shows the gate works, not that these 6 cases would catch every subtle regression. Real suites need more cases.
+**Regression canary in CI.** The workflow runs the good config (must pass) and then the regressed config (must fail). The canary step requires a non-zero exit, at least one failed case and zero errors, so an infrastructure error cannot be mistaken for a successful catch. The live job runs only when the repository variable `RUN_LIVE_EVALS` is `true` and the PR is not from a fork, because Promptfoo's security guidance advises against running it with secrets on untrusted PRs.
+
+**Verification status**
+- **Confirmed on a real Promptfoo install** (user's Windows machine, 1 Dec 2026): the offline config ran end to end, and the regressed mode produced 0 passed, 6 failed, 0 errors. That run used `promptfoo@latest` at the time and the version was not recorded.
+- **Verified offline in the authoring sandbox:** YAML parsing of all configs and the workflow; Node syntax; the JS grader scores 6/6 on the good mock and catches an outage downgrade (`priority medium != high`) and a prose-wrapped response; the regressed provider config; the Python mirror (6/6 good, 0/6 regressed, exit codes 0 and 1); and the canary's output checks against real Promptfoo output (accepts a clean 6-failed run, rejects a run that only errored).
+- **Still pending (needs a run on a networked machine):** the good config at 6/6 and the new regressed config on the pinned `0.125.1`; and the live config with a real model and judge, whose first attempt stopped at an account-credit error, so the model ID and rubric are untested.
+- The mock regression is deliberately blunt (every response fails JSON parsing), so it proves the gate works, not that six cases catch subtle regressions.
 
 ## 5. Which to pick, by stage
 
@@ -86,15 +91,30 @@ python3 offline_runner.py good && python3 offline_runner.py regressed   # gate d
 4. Version the dataset with the prompt so a score change can be attributed to one or the other.
 5. Pin judge model, temperature and rubric text; re-baseline deliberately when any of them changes.
 
-## 6. Open questions to confirm
+## 6. Pricing (checked 1 Dec 2026; confirm before buying)
 
-- Whether the OpenAI-Promptfoo acquisition has closed and whether Promptfoo's licensing or roadmap has changed since the March announcement.
-- Current pricing and seat limits for Braintrust and Confident AI (not researched).
-- I did not run DeepEval or Braintrust code; their rows come from documentation and vendor material, and Braintrust's own articles are naturally favorable to Braintrust.
+| Tool | What it costs | Notes |
+|---|---|---|
+| **Promptfoo** | Free, MIT-licensed CLI | Cost is the model and judge API calls you run. Paid hosted/enterprise tiers exist; I did not research them. |
+| **DeepEval** | Free, Apache 2.0 library | Cost is judge-model calls. Optional Confident AI platform below. |
+| **Confident AI** (DeepEval's platform) | Free: 2 seats, 1 project, 5 test runs/week. Starter $200/month per organization (unlimited seats). Team $2,000/month. Enterprise custom. | Older articles list per-seat prices ($19.99 and $49.99/user); the vendor's own page and a 17 Nov 2026 check show per-organization pricing, so treat per-seat figures as stale. Tracing overage about $1 per GB-month. |
+| **Braintrust** | Starter $0 (1 GB data, 10k scores/month, 14-day retention). Pro $249/month (5 GB, 50k scores, 30-day retention). Enterprise custom. | Overage: $4/GB and $2.50 per 1k scores on Starter; $3/GB and $1.50 per 1k on Pro. Unlimited users on all plans. Included model-credit amounts differ between sources, so check the pricing page. Qualifying startups can apply for 6 to 12 months of free Pro. |
+| **OpenAI Evals (hosted)** | n/a | Shut down 30 Nov 2026. |
+
+**Next step: get quotes.** List prices cover entry tiers only. Before a buying decision, request quotes for Braintrust Enterprise and Confident AI Team/Enterprise, and estimate monthly judge-call volume (cases x judges x CI runs per month), which is often the larger cost with any of these tools.
+
+## 7. Open questions to confirm
+
+- Whether Promptfoo's governance, license or roadmap changes under OpenAI ownership (the npm page currently says MIT and open source).
+- Promptfoo's paid hosted/enterprise pricing (not researched).
+- I did not run DeepEval or Braintrust code; their rows come from documentation and vendor material, and Braintrust's own articles favor Braintrust.
+- Pricing figures come from vendor pages and third-party summaries that disagree in places; verify on the live pages.
 
 ## Sources
 
 - OpenAI API deprecations page (Evals read-only 31 Oct, shutdown 30 Nov 2026; Promptfoo recommended): developers.openai.com/api/docs/deprecations
+- npm package page for promptfoo (version 0.125.1, MIT, "now part of OpenAI"); Promptfoo SECURITY policy (CI and secrets guidance)
+- Braintrust pricing page and plans docs; Confident AI pricing page and a 17 Nov 2026 pricing check (markaicode)
 - OpenAI, "OpenAI to acquire Promptfoo" (9 Mar 2026): openai.com/blog/openai-to-acquire-promptfoo; TechCrunch coverage of the same date
 - Promptfoo docs: promptfoo.dev/docs/configuration/expected-outputs and /docs/configuration/guide
 - DeepEval README: github.com/confident-ai/deepeval

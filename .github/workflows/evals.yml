@@ -1,18 +1,43 @@
 name: llm-evals
 on:
   pull_request:
-    paths: ['prompts/**', 'tests/**', 'assertions/**', 'promptfooconfig*.yaml']
+    paths: ['prompts/**', 'tests/**', 'assertions/**', 'providers/**', 'promptfooconfig*.yaml', '.github/workflows/evals.yml']
+env:
+  PROMPTFOO_VERSION: 0.125.1   # pinned for reproducibility; bump deliberately and re-run both configs
+permissions:
+  contents: read
 jobs:
-  eval:
+  offline:                      # no secrets, no API cost: runs on every PR including forks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - name: Run evals (fails the job if any case fails)
+      - name: Gate - good config must pass (fails the job on any failing case)
+        run: npx --yes promptfoo@${PROMPTFOO_VERSION} eval -c promptfooconfig.yaml --no-progress-bar --no-cache
+      - name: Canary - regressed config must FAIL (proves the gate can catch regressions)
+        shell: bash
+        run: |
+          set +e
+          npx --yes promptfoo@${PROMPTFOO_VERSION} eval -c promptfooconfig.regressed.yaml --no-progress-bar --no-cache | tee canary.log
+          code=${PIPESTATUS[0]}
+          set -e
+          [ "$code" -ne 0 ] || { echo "::error::canary unexpectedly passed: the gate is not catching regressions"; exit 1; }
+          grep -Eq '[1-9][0-9]* failed' canary.log || { echo "::error::canary did not report failed test cases"; exit 1; }
+          grep -Eq '(^|[^0-9])0 errors' canary.log || { echo "::error::canary hit errors instead of failing cleanly"; exit 1; }
+          echo "canary failed as expected"
+  live:                         # real model + LLM judge; costs money, so opt-in via repository variable
+    needs: offline
+    if: ${{ vars.RUN_LIVE_EVALS == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Run live evals
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: npx --yes promptfoo@latest eval -c promptfooconfig.live.yaml --no-progress-bar -o results.json
+        run: npx --yes promptfoo@${PROMPTFOO_VERSION} eval -c promptfooconfig.live.yaml --no-progress-bar -o results.json
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: eval-results, path: results.json}

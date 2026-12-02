@@ -16,10 +16,12 @@ function respond(ticket, mode) {
   return JSON.stringify({ category, priority, summary });
 }
 module.exports = class MockProvider {
-  id() { return 'mock-triage'; }
+  // mode comes from the config (`config: {mode: regressed}`), falling back to MOCK_MODE, then 'good'.
+  constructor(options) { this.mode = (options && options.config && options.config.mode) || process.env.MOCK_MODE || 'good'; }
+  id() { return 'mock-triage-' + this.mode; }
   async callApi(prompt) {
     const ticket = prompt.split('Ticket:').pop().trim();
-    return { output: respond(ticket, process.env.MOCK_MODE || 'good') };
+    return { output: respond(ticket, this.mode) };
   }
 };
 module.exports.respond = respond;
